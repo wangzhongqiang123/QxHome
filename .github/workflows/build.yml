@@ -10,7 +10,7 @@ jobs:
           cat << 'EOF' > AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-              package="com.my.qxhome" android:versionCode="1" android:versionName="1.0">
+              package="com.my.qxhome" android:versionCode="2" android:versionName="1.2">
               <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="28" />
               <application android:label="QxHome" android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
                   <activity android:name=".MainActivity" android:label="QxHome" android:exported="true">
@@ -28,55 +28,89 @@ jobs:
           package com.my.qxhome;
           import android.app.Activity;
           import android.content.Intent;
+          import android.graphics.Color;
+          import android.os.Bundle;
           import android.os.Handler;
+          import android.view.Gravity;
           import android.view.KeyEvent;
-          import android.widget.Toast;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+
           public class MainActivity extends Activity {
               private Handler handler = new Handler();
               private boolean cancelled = false;
-              private long lastBackTime = 0;
-              private Runnable launchQianxun = new Runnable() {
+              private int secondsLeft = 6;
+              private TextView countTv;
+
+              private Runnable tickRunnable = new Runnable() {
                   @Override
                   public void run() {
-                      if (!cancelled) {
+                      if (cancelled) return;
+                      if (secondsLeft > 1) {
+                          secondsLeft--;
+                          countTv.setText(String.valueOf(secondsLeft));
+                          handler.postDelayed(this, 1000);
+                      } else {
                           Intent i = getPackageManager().getLaunchIntentForPackage("com.tv.qx");
                           if (i != null) { startActivity(i); } else { openDangbei(); }
                       }
                   }
               };
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  LinearLayout layout = new LinearLayout(this);
+                  layout.setOrientation(LinearLayout.VERTICAL);
+                  layout.setGravity(Gravity.CENTER);
+                  layout.setBackgroundColor(Color.BLACK);
+
+                  TextView titleTv = new TextView(this);
+                  titleTv.setText("联网加载中");
+                  titleTv.setTextColor(Color.WHITE);
+                  titleTv.setTextSize(28);
+                  layout.addView(titleTv);
+
+                  countTv = new TextView(this);
+                  countTv.setText("6");
+                  countTv.setTextColor(Color.WHITE);
+                  countTv.setTextSize(56);
+                  countTv.setPadding(0, 24, 0, 0);
+                  layout.addView(countTv);
+
+                  setContentView(layout);
+              }
+
               @Override
               protected void onResume() {
                   super.onResume();
                   cancelled = false;
-                  handler.removeCallbacks(launchQianxun);
-                  handler.postDelayed(launchQianxun, 500);
+                  secondsLeft = 6;
+                  countTv.setText("6");
+                  handler.removeCallbacks(tickRunnable);
+                  handler.postDelayed(tickRunnable, 1000);
               }
+
               @Override
               protected void onPause() {
                   super.onPause();
-                  handler.removeCallbacks(launchQianxun);
+                  handler.removeCallbacks(tickRunnable);
               }
+
               @Override
               public boolean onKeyDown(int keyCode, KeyEvent event) {
                   if (keyCode == KeyEvent.KEYCODE_MENU) {
                       cancelled = true;
-                      handler.removeCallbacks(launchQianxun);
+                      handler.removeCallbacks(tickRunnable);
                       openDangbei();
                       return true;
                   }
                   if (keyCode == KeyEvent.KEYCODE_BACK) {
-                      cancelled = true;
-                      handler.removeCallbacks(launchQianxun);
-                      if (System.currentTimeMillis() - lastBackTime < 1500) {
-                          openDangbei();
-                      } else {
-                          lastBackTime = System.currentTimeMillis();
-                          Toast.makeText(this, "再按一次返回进入当贝桌面", Toast.LENGTH_SHORT).show();
-                      }
                       return true;
                   }
                   return super.onKeyDown(keyCode, event);
               }
+
               private void openDangbei() {
                   Intent i = getPackageManager().getLaunchIntentForPackage("com.dblauncher.leshi");
                   if (i != null) { startActivity(i); }
@@ -87,8 +121,6 @@ jobs:
         run: |
           SDK_BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           SDK_JAR=$(ls "$ANDROID_HOME"/platforms/*/android.jar | sort -V | tail -n 1)
-          echo "Using build-tools: $SDK_BT"
-          echo "Using android.jar: $SDK_JAR"
           mkdir -p out/classes
           javac --release 8 -cp "$SDK_JAR" -d out/classes src/com/my/qxhome/MainActivity.java
           "$SDK_BT/d8" --min-api 19 --output out out/classes/com/my/qxhome/*.class
