@@ -10,10 +10,10 @@ jobs:
           cat << 'EOF' > AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-              package="com.my.qxhome" android:versionCode="6" android:versionName="1.6">
+              package="com.my.qxhome" android:versionCode="8" android:versionName="1.8">
               <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="28" />
               <application android:label="QxHome" android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
-                  <activity android:name=".MainActivity" android:label="QxHome" android:exported="true">
+                  <activity android:name=".MainActivity" android:exported="true">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
@@ -34,37 +34,33 @@ jobs:
           import android.view.Gravity;
           import android.view.KeyEvent;
           import android.view.View;
-          import android.view.ViewGroup;
           import android.widget.FrameLayout;
           import android.widget.LinearLayout;
           import android.widget.TextView;
 
           public class MainActivity extends Activity {
-              // 以后换直播软件，只需改下面这一行的包名
+              // 以后换软件只需改这一行
               private static final String TARGET_PKG = "com.tv.qx";
               private static final String LAUNCHER_PKG = "com.dblauncher.leshi";
 
               private Handler handler = new Handler();
               private boolean hasAutoLaunched = false;
-              private boolean cancelled = false;
-              private int secondsLeft = 6;
+              private boolean backConfirmPending = false;
+              private int secondsLeft = 5;
 
-              private LinearLayout loadingLayout;
-              private LinearLayout staticLayout;
-              private TextView countTv;
-              private TextView hintTv;
+              private LinearLayout loadingLayout, staticLayout;
+              private TextView countTv, hintTv;
 
-              private Runnable tickRunnable = new Runnable() {
+              private Runnable tick = new Runnable() {
                   @Override
                   public void run() {
-                      if (cancelled) return;
+                      if (hasAutoLaunched) return;
                       if (secondsLeft > 1) {
-                          secondsLeft--;
-                          countTv.setText(String.valueOf(secondsLeft));
-                          handler.postDelayed(this, 1300);
+                          countTv.setText(String.valueOf(--secondsLeft));
+                          handler.postDelayed(this, 1000);
                       } else {
                           hasAutoLaunched = true;
-                          openTarget();
+                          openApp(TARGET_PKG);
                       }
                   }
               };
@@ -73,148 +69,101 @@ jobs:
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
                   FrameLayout root = new FrameLayout(this);
-                  root.setLayoutParams(new ViewGroup.LayoutParams(
-                      ViewGroup.LayoutParams.MATCH_PARENT,
-                      ViewGroup.LayoutParams.MATCH_PARENT));
                   root.setBackgroundColor(Color.BLACK);
 
-                  // 第一阶段：开机居中倒计时
+                  // 第一阶段：无感居中倒计时
                   loadingLayout = new LinearLayout(this);
-                  loadingLayout.setLayoutParams(new FrameLayout.LayoutParams(
-                      FrameLayout.LayoutParams.MATCH_PARENT,
-                      FrameLayout.LayoutParams.MATCH_PARENT));
                   loadingLayout.setOrientation(LinearLayout.VERTICAL);
                   loadingLayout.setGravity(Gravity.CENTER);
-
-                  TextView titleTv = new TextView(this);
-                  titleTv.setLayoutParams(new LinearLayout.LayoutParams(
-                      LinearLayout.LayoutParams.MATCH_PARENT,
-                      LinearLayout.LayoutParams.WRAP_CONTENT));
-                  titleTv.setGravity(Gravity.CENTER);
-                  titleTv.setText("联网加载中");
-                  titleTv.setTextColor(Color.WHITE);
-                  titleTv.setTextSize(32);
-                  loadingLayout.addView(titleTv);
-
-                  countTv = new TextView(this);
-                  countTv.setLayoutParams(new LinearLayout.LayoutParams(
-                      LinearLayout.LayoutParams.MATCH_PARENT,
-                      LinearLayout.LayoutParams.WRAP_CONTENT));
-                  countTv.setGravity(Gravity.CENTER);
-                  countTv.setText("6");
-                  countTv.setTextColor(Color.WHITE);
-                  countTv.setTextSize(64);
-                  countTv.setPadding(0, 28, 0, 0);
+                  loadingLayout.addView(makeTv("联网加载中", 20, "#888888"));
+                  countTv = makeTv("5", 24, "#AAAAAA");
+                  countTv.setPadding(0, 12, 0, 0);
                   loadingLayout.addView(countTv);
-                  root.addView(loadingLayout);
+                  root.addView(loadingLayout, new FrameLayout.LayoutParams(-1, -1));
 
-                  // 左下角提示：默认隐藏，按返回键后显示
-                  hintTv = new TextView(this);
-                  FrameLayout.LayoutParams hintParams = new FrameLayout.LayoutParams(
-                      FrameLayout.LayoutParams.WRAP_CONTENT,
-                      FrameLayout.LayoutParams.WRAP_CONTENT,
-                      Gravity.BOTTOM | Gravity.LEFT);
-                  hintParams.setMargins(48, 0, 0, 36);
-                  hintTv.setLayoutParams(hintParams);
-                  hintTv.setText("按菜单键进入当贝桌面");
-                  hintTv.setTextColor(Color.parseColor("#999999"));
-                  hintTv.setTextSize(16);
-                  hintTv.setVisibility(View.GONE);
-                  root.addView(hintTv);
-
-                  // 第二阶段：退出后静止双栏界面
+                  // 第二阶段：退出后静止双栏
                   staticLayout = new LinearLayout(this);
-                  staticLayout.setLayoutParams(new FrameLayout.LayoutParams(
-                      FrameLayout.LayoutParams.MATCH_PARENT,
-                      FrameLayout.LayoutParams.MATCH_PARENT));
-                  staticLayout.setOrientation(LinearLayout.HORIZONTAL);
                   staticLayout.setGravity(Gravity.CENTER);
-                  staticLayout.setVisibility(View.GONE);
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+                  staticLayout.addView(makeTv("按 OK 继续直播", 24, "#DDDDDD"), lp);
+                  staticLayout.addView(makeTv("按菜单键 进入当贝桌面", 24, "#DDDDDD"), lp);
+                  root.addView(staticLayout, new FrameLayout.LayoutParams(-1, -1));
 
-                  TextView leftTv = new TextView(this);
-                  leftTv.setLayoutParams(new LinearLayout.LayoutParams(
-                      0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
-                  leftTv.setGravity(Gravity.CENTER);
-                  leftTv.setText("按 OK 继续直播");
-                  leftTv.setTextColor(Color.WHITE);
-                  leftTv.setTextSize(26);
-                  staticLayout.addView(leftTv);
+                  // 左下角共用提示
+                  hintTv = makeTv("", 16, "#777777");
+                  FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.LEFT);
+                  hp.setMargins(48, 0, 0, 36);
+                  root.addView(hintTv, hp);
 
-                  View divider = new View(this);
-                  LinearLayout.LayoutParams divParams = new LinearLayout.LayoutParams(1, 56);
-                  divider.setLayoutParams(divParams);
-                  divider.setBackgroundColor(Color.parseColor("#444444"));
-                  staticLayout.addView(divider);
-
-                  TextView rightTv = new TextView(this);
-                  rightTv.setLayoutParams(new LinearLayout.LayoutParams(
-                      0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
-                  rightTv.setGravity(Gravity.CENTER);
-                  rightTv.setText("按菜单键 进入当贝桌面");
-                  rightTv.setTextColor(Color.WHITE);
-                  rightTv.setTextSize(26);
-                  staticLayout.addView(rightTv);
-
-                  root.addView(staticLayout);
                   setContentView(root);
+              }
+
+              private TextView makeTv(String text, float size, String color) {
+                  TextView tv = new TextView(this);
+                  tv.setText(text);
+                  tv.setTextSize(size);
+                  tv.setTextColor(Color.parseColor(color));
+                  tv.setGravity(Gravity.CENTER);
+                  return tv;
               }
 
               @Override
               protected void onResume() {
                   super.onResume();
-                  handler.removeCallbacks(tickRunnable);
+                  handler.removeCallbacks(tick);
+                  backConfirmPending = false;
                   if (!hasAutoLaunched) {
-                      cancelled = false;
-                      secondsLeft = 6;
-                      countTv.setText("6");
+                      secondsLeft = 5;
+                      countTv.setText("5");
                       hintTv.setVisibility(View.GONE);
                       loadingLayout.setVisibility(View.VISIBLE);
                       staticLayout.setVisibility(View.GONE);
-                      handler.postDelayed(tickRunnable, 1300);
+                      handler.postDelayed(tick, 1000);
                   } else {
-                      cancelled = true;
-                      hintTv.setVisibility(View.GONE);
                       loadingLayout.setVisibility(View.GONE);
                       staticLayout.setVisibility(View.VISIBLE);
+                      hintTv.setText("↩");
+                      hintTv.setVisibility(View.VISIBLE);
                   }
               }
 
               @Override
               protected void onPause() {
                   super.onPause();
-                  handler.removeCallbacks(tickRunnable);
+                  handler.removeCallbacks(tick);
               }
 
               @Override
               public boolean onKeyDown(int keyCode, KeyEvent event) {
                   if (keyCode == KeyEvent.KEYCODE_MENU) {
-                      cancelled = true;
                       hasAutoLaunched = true;
-                      handler.removeCallbacks(tickRunnable);
-                      openDangbei();
+                      handler.removeCallbacks(tick);
+                      openApp(LAUNCHER_PKG);
                       return true;
                   }
                   if (hasAutoLaunched && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)) {
-                      openTarget();
+                      openApp(TARGET_PKG);
                       return true;
                   }
                   if (keyCode == KeyEvent.KEYCODE_BACK) {
                       if (!hasAutoLaunched) {
+                          hintTv.setText("按菜单键进入当贝桌面");
                           hintTv.setVisibility(View.VISIBLE);
+                      } else if (!backConfirmPending) {
+                          backConfirmPending = true;
+                          hintTv.setText("再按一次进入当贝桌面");
+                      } else {
+                          openApp(LAUNCHER_PKG);
                       }
                       return true;
                   }
                   return super.onKeyDown(keyCode, event);
               }
 
-              private void openTarget() {
-                  Intent i = getPackageManager().getLaunchIntentForPackage(TARGET_PKG);
-                  if (i != null) { startActivity(i); } else { openDangbei(); }
-              }
-
-              private void openDangbei() {
-                  Intent i = getPackageManager().getLaunchIntentForPackage(LAUNCHER_PKG);
-                  if (i != null) { startActivity(i); }
+              private void openApp(String pkg) {
+                  Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+                  if (i == null) i = getPackageManager().getLaunchIntentForPackage(LAUNCHER_PKG);
+                  if (i != null) startActivity(i);
               }
           }
           EOF
