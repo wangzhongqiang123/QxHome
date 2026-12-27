@@ -10,7 +10,7 @@ jobs:
           cat << 'EOF' > AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-              package="com.my.qxhome" android:versionCode="2" android:versionName="1.2">
+              package="com.my.qxhome" android:versionCode="6" android:versionName="1.6">
               <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="28" />
               <application android:label="QxHome" android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
                   <activity android:name=".MainActivity" android:label="QxHome" android:exported="true">
@@ -33,14 +33,26 @@ jobs:
           import android.os.Handler;
           import android.view.Gravity;
           import android.view.KeyEvent;
+          import android.view.View;
+          import android.view.ViewGroup;
+          import android.widget.FrameLayout;
           import android.widget.LinearLayout;
           import android.widget.TextView;
 
           public class MainActivity extends Activity {
+              // 以后换直播软件，只需改下面这一行的包名
+              private static final String TARGET_PKG = "com.tv.qx";
+              private static final String LAUNCHER_PKG = "com.dblauncher.leshi";
+
               private Handler handler = new Handler();
+              private boolean hasAutoLaunched = false;
               private boolean cancelled = false;
               private int secondsLeft = 6;
+
+              private LinearLayout loadingLayout;
+              private LinearLayout staticLayout;
               private TextView countTv;
+              private TextView hintTv;
 
               private Runnable tickRunnable = new Runnable() {
                   @Override
@@ -49,10 +61,10 @@ jobs:
                       if (secondsLeft > 1) {
                           secondsLeft--;
                           countTv.setText(String.valueOf(secondsLeft));
-                          handler.postDelayed(this, 1000);
+                          handler.postDelayed(this, 1300);
                       } else {
-                          Intent i = getPackageManager().getLaunchIntentForPackage("com.tv.qx");
-                          if (i != null) { startActivity(i); } else { openDangbei(); }
+                          hasAutoLaunched = true;
+                          openTarget();
                       }
                   }
               };
@@ -60,35 +72,111 @@ jobs:
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
-                  LinearLayout layout = new LinearLayout(this);
-                  layout.setOrientation(LinearLayout.VERTICAL);
-                  layout.setGravity(Gravity.CENTER);
-                  layout.setBackgroundColor(Color.BLACK);
+                  FrameLayout root = new FrameLayout(this);
+                  root.setLayoutParams(new ViewGroup.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT,
+                      ViewGroup.LayoutParams.MATCH_PARENT));
+                  root.setBackgroundColor(Color.BLACK);
+
+                  // 第一阶段：开机居中倒计时
+                  loadingLayout = new LinearLayout(this);
+                  loadingLayout.setLayoutParams(new FrameLayout.LayoutParams(
+                      FrameLayout.LayoutParams.MATCH_PARENT,
+                      FrameLayout.LayoutParams.MATCH_PARENT));
+                  loadingLayout.setOrientation(LinearLayout.VERTICAL);
+                  loadingLayout.setGravity(Gravity.CENTER);
 
                   TextView titleTv = new TextView(this);
+                  titleTv.setLayoutParams(new LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.MATCH_PARENT,
+                      LinearLayout.LayoutParams.WRAP_CONTENT));
+                  titleTv.setGravity(Gravity.CENTER);
                   titleTv.setText("联网加载中");
                   titleTv.setTextColor(Color.WHITE);
-                  titleTv.setTextSize(28);
-                  layout.addView(titleTv);
+                  titleTv.setTextSize(32);
+                  loadingLayout.addView(titleTv);
 
                   countTv = new TextView(this);
+                  countTv.setLayoutParams(new LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.MATCH_PARENT,
+                      LinearLayout.LayoutParams.WRAP_CONTENT));
+                  countTv.setGravity(Gravity.CENTER);
                   countTv.setText("6");
                   countTv.setTextColor(Color.WHITE);
-                  countTv.setTextSize(56);
-                  countTv.setPadding(0, 24, 0, 0);
-                  layout.addView(countTv);
+                  countTv.setTextSize(64);
+                  countTv.setPadding(0, 28, 0, 0);
+                  loadingLayout.addView(countTv);
+                  root.addView(loadingLayout);
 
-                  setContentView(layout);
+                  // 左下角提示：默认隐藏，按返回键后显示
+                  hintTv = new TextView(this);
+                  FrameLayout.LayoutParams hintParams = new FrameLayout.LayoutParams(
+                      FrameLayout.LayoutParams.WRAP_CONTENT,
+                      FrameLayout.LayoutParams.WRAP_CONTENT,
+                      Gravity.BOTTOM | Gravity.LEFT);
+                  hintParams.setMargins(48, 0, 0, 36);
+                  hintTv.setLayoutParams(hintParams);
+                  hintTv.setText("按菜单键进入当贝桌面");
+                  hintTv.setTextColor(Color.parseColor("#999999"));
+                  hintTv.setTextSize(16);
+                  hintTv.setVisibility(View.GONE);
+                  root.addView(hintTv);
+
+                  // 第二阶段：退出后静止双栏界面
+                  staticLayout = new LinearLayout(this);
+                  staticLayout.setLayoutParams(new FrameLayout.LayoutParams(
+                      FrameLayout.LayoutParams.MATCH_PARENT,
+                      FrameLayout.LayoutParams.MATCH_PARENT));
+                  staticLayout.setOrientation(LinearLayout.HORIZONTAL);
+                  staticLayout.setGravity(Gravity.CENTER);
+                  staticLayout.setVisibility(View.GONE);
+
+                  TextView leftTv = new TextView(this);
+                  leftTv.setLayoutParams(new LinearLayout.LayoutParams(
+                      0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
+                  leftTv.setGravity(Gravity.CENTER);
+                  leftTv.setText("按 OK 继续直播");
+                  leftTv.setTextColor(Color.WHITE);
+                  leftTv.setTextSize(26);
+                  staticLayout.addView(leftTv);
+
+                  View divider = new View(this);
+                  LinearLayout.LayoutParams divParams = new LinearLayout.LayoutParams(1, 56);
+                  divider.setLayoutParams(divParams);
+                  divider.setBackgroundColor(Color.parseColor("#444444"));
+                  staticLayout.addView(divider);
+
+                  TextView rightTv = new TextView(this);
+                  rightTv.setLayoutParams(new LinearLayout.LayoutParams(
+                      0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
+                  rightTv.setGravity(Gravity.CENTER);
+                  rightTv.setText("按菜单键 进入当贝桌面");
+                  rightTv.setTextColor(Color.WHITE);
+                  rightTv.setTextSize(26);
+                  staticLayout.addView(rightTv);
+
+                  root.addView(staticLayout);
+                  setContentView(root);
               }
 
               @Override
               protected void onResume() {
                   super.onResume();
-                  cancelled = false;
-                  secondsLeft = 6;
-                  countTv.setText("6");
                   handler.removeCallbacks(tickRunnable);
-                  handler.postDelayed(tickRunnable, 1000);
+                  if (!hasAutoLaunched) {
+                      cancelled = false;
+                      secondsLeft = 6;
+                      countTv.setText("6");
+                      hintTv.setVisibility(View.GONE);
+                      loadingLayout.setVisibility(View.VISIBLE);
+                      staticLayout.setVisibility(View.GONE);
+                      handler.postDelayed(tickRunnable, 1300);
+                  } else {
+                      cancelled = true;
+                      hintTv.setVisibility(View.GONE);
+                      loadingLayout.setVisibility(View.GONE);
+                      staticLayout.setVisibility(View.VISIBLE);
+                  }
               }
 
               @Override
@@ -101,18 +189,31 @@ jobs:
               public boolean onKeyDown(int keyCode, KeyEvent event) {
                   if (keyCode == KeyEvent.KEYCODE_MENU) {
                       cancelled = true;
+                      hasAutoLaunched = true;
                       handler.removeCallbacks(tickRunnable);
                       openDangbei();
                       return true;
                   }
+                  if (hasAutoLaunched && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)) {
+                      openTarget();
+                      return true;
+                  }
                   if (keyCode == KeyEvent.KEYCODE_BACK) {
+                      if (!hasAutoLaunched) {
+                          hintTv.setVisibility(View.VISIBLE);
+                      }
                       return true;
                   }
                   return super.onKeyDown(keyCode, event);
               }
 
+              private void openTarget() {
+                  Intent i = getPackageManager().getLaunchIntentForPackage(TARGET_PKG);
+                  if (i != null) { startActivity(i); } else { openDangbei(); }
+              }
+
               private void openDangbei() {
-                  Intent i = getPackageManager().getLaunchIntentForPackage("com.dblauncher.leshi");
+                  Intent i = getPackageManager().getLaunchIntentForPackage(LAUNCHER_PKG);
                   if (i != null) { startActivity(i); }
               }
           }
