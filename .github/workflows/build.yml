@@ -10,7 +10,7 @@ jobs:
           cat << 'EOF' > AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-              package="com.my.qxhome" android:versionCode="8" android:versionName="1.8">
+              package="com.my.qxhome" android:versionCode="9" android:versionName="1.9">
               <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="28" />
               <application android:label="QxHome" android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
                   <activity android:name=".MainActivity" android:exported="true">
@@ -57,7 +57,7 @@ jobs:
                       if (hasAutoLaunched) return;
                       if (secondsLeft > 1) {
                           countTv.setText(String.valueOf(--secondsLeft));
-                          handler.postDelayed(this, 1000);
+                          handler.postDelayed(this, 1500);
                       } else {
                           hasAutoLaunched = true;
                           openApp(TARGET_PKG);
@@ -118,7 +118,7 @@ jobs:
                       hintTv.setVisibility(View.GONE);
                       loadingLayout.setVisibility(View.VISIBLE);
                       staticLayout.setVisibility(View.GONE);
-                      handler.postDelayed(tick, 1000);
+                      handler.postDelayed(tick, 1500);
                   } else {
                       loadingLayout.setVisibility(View.GONE);
                       staticLayout.setVisibility(View.VISIBLE);
